@@ -443,6 +443,7 @@ header p{margin:1px 0 0;font-size:11px;color:#B9C9C2;}
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           Raporla
         </button>
+        <button class="newbtn" style="background:var(--indigo);" onclick="openTesisDetayRapor()">📑 Detaylı Rapor Dökümü</button>
         <button class="newbtn" id="btnAtilHavuz" style="display:none;background:var(--indigo);" onclick="openAtilPick()">📋 Altyapı Kaydından Seç</button>
         <button class="newbtn" onclick="createTesis()">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -509,6 +510,34 @@ header p{margin:1px 0 0;font-size:11px;color:#B9C9C2;}
 
 <div class="overlay" id="mahalleOverlay" onmousedown="if(event.target===this) closeMahalleModal()">
   <div class="modal" id="mahalleModal" onmousedown="event.stopPropagation()"></div>
+</div>
+
+<div class="overlay" id="tdOverlay" onmousedown="if(event.target===this) closeTesisDetayRapor()">
+  <div class="yr-modal" style="max-height:92vh;overflow-y:auto;" onmousedown="event.stopPropagation()">
+    <div class="yr-modal-head">
+      <h3 class="disp">Detaylı Rapor Dökümü</h3>
+      <button class="close-x" onclick="closeTesisDetayRapor()">✕</button>
+    </div>
+    <div class="yr-modal-body">
+      <p class="help" style="margin-top:0;" id="td-baslik"></p>
+      <div class="field"><label>İlçe</label><select id="td-ilce" onchange="tdSecenekleriDoldur()"></select></div>
+      <div class="field"><label>Mahalle</label><select id="td-mahalle" onchange="tdSecenekleriDoldur()"></select></div>
+      <div class="field"><label id="td-isim-label">Ad</label><select id="td-isim" onchange="tdSecenekleriDoldur()"></select></div>
+      <div class="field"><label>Durum</label>
+        <select id="td-durum" onchange="tdSayiGuncelle()">
+          <option value="all">Tümü</option><option value="aktif">Aktif</option><option value="devredisi">Devre Dışı</option>
+        </select></div>
+      <div class="field"><label>Tadilat İhtiyacı</label>
+        <select id="td-tadilat" onchange="tdSayiGuncelle()">
+          <option value="all">Tümü</option><option value="evet">Var</option><option value="hayir">Yok</option>
+        </select></div>
+      <label style="display:flex;align-items:center;gap:9px;cursor:pointer;text-transform:none;font-weight:500;font-size:13.5px;color:var(--ink);margin-bottom:10px;">
+        <input type="checkbox" id="td-foto" checked style="width:17px;height:17px;flex:none;"> Fotoğrafları dahil et
+      </label>
+      <p class="help" id="td-sayi" style="font-weight:600;"></p>
+      <button class="primary-btn" style="width:100%;" onclick="generateTesisDetayRapor()">Detaylı Raporu Oluştur</button>
+    </div>
+  </div>
 </div>
 
 <div class="overlay" id="atilPickOverlay" onmousedown="if(event.target===this) closeAtilPick()">
@@ -5236,6 +5265,119 @@ function tesisDurumEslesiyorMu(b, durumFiltre){
     default: return true;
   }
 }
+/* ---- Detaylı Rapor Dökümü: seçilen tüm kayıtlar tek PDF'te (tüm bilgiler + büyük fotoğraflar) ---- */
+function tdAdaylar(){ return DATA.filter(b=>!isBlank(b) && b.tesisTuru===activeTesisTuru); }
+function tdDoldur(sel, bosEtiket, liste){
+  const eski = sel.value;
+  sel.innerHTML = `<option value="all">${bosEtiket}</option>` + liste.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  sel.value = liste.includes(eski) ? eski : 'all';
+}
+function tdSecenekleriDoldur(){
+  const dist = (arr,key)=>[...new Set(arr.map(x=>(x[key]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr'));
+  const tum = tdAdaylar();
+  const ilceSel = document.getElementById('td-ilce');
+  tdDoldur(ilceSel, 'Tüm İlçeler', dist(tum,'ilce'));
+  const t2 = tum.filter(b=> ilceSel.value==='all' || (b.ilce||'').trim()===ilceSel.value);
+  const mahSel = document.getElementById('td-mahalle');
+  tdDoldur(mahSel, 'Tüm Mahalleler', dist(t2,'mahalle'));
+  const t3 = t2.filter(b=> mahSel.value==='all' || (b.mahalle||'').trim()===mahSel.value);
+  tdDoldur(document.getElementById('td-isim'), 'Tümü', dist(t3,'isim'));
+  tdSayiGuncelle();
+}
+function tdEslesenler(){
+  const v = id => document.getElementById(id).value;
+  const ilce=v('td-ilce'), mah=v('td-mahalle'), isim=v('td-isim'), durum=v('td-durum'), tad=v('td-tadilat');
+  const rows = tdAdaylar().filter(b=>
+    (ilce==='all' || (b.ilce||'').trim()===ilce) &&
+    (mah==='all' || (b.mahalle||'').trim()===mah) &&
+    (isim==='all' || (b.isim||'').trim()===isim) &&
+    (durum==='all' || b.durum===durum) &&
+    (tad==='all' || b.tadilatIhtiyaci===tad)
+  );
+  if(activeTesisTuru==='Atıksu Terfi Merkezi'){
+    rows.sort((a,b)=> (Number(a.siraNo)||0)-(Number(b.siraNo)||0) || (a.isim||'').localeCompare(b.isim||'','tr'));
+  }else{
+    rows.sort((a,b)=> (a.ilce||'').localeCompare(b.ilce||'','tr') || (a.mahalle||'').localeCompare(b.mahalle||'','tr') || (a.isim||'').localeCompare(b.isim||'','tr'));
+  }
+  return rows;
+}
+function tdSayiGuncelle(){
+  const el = document.getElementById('td-sayi');
+  if(el) el.textContent = `${tdEslesenler().length} kayıt rapora dahil edilecek.`;
+}
+function openTesisDetayRapor(){
+  try{
+    document.getElementById('td-baslik').textContent = `"${tesisTuruAdi(activeTesisTuru)}" kayıtlarını seçtiğiniz kriterlere göre, tüm güncel bilgileri ve fotoğraflarıyla tek bir PDF dökümü olarak alın.`;
+    document.getElementById('td-isim-label').textContent = isimLabel(activeTesisTuru);
+    ['td-ilce','td-mahalle','td-isim'].forEach(id=>{ document.getElementById(id).innerHTML = '<option value="all">Tümü</option>'; });
+    document.getElementById('td-durum').value = 'all';
+    document.getElementById('td-tadilat').value = 'all';
+    document.getElementById('td-foto').checked = true;
+    tdSecenekleriDoldur();
+    document.getElementById('tdOverlay').classList.add('open');
+  }catch(e){
+    console.error('Detaylı rapor penceresi açılamadı', e);
+    alert('Pencere açılırken bir hata oluştu: ' + e.message);
+  }
+}
+function closeTesisDetayRapor(){ document.getElementById('tdOverlay').classList.remove('open'); }
+function generateTesisDetayRapor(){
+  try{
+    const rows = tdEslesenler();
+    if(rows.length===0){ alert('Seçilen kriterlere uyan kayıt bulunamadı.'); return; }
+    const fotoDahil = document.getElementById('td-foto').checked;
+    const htmls = rows.map(b=>renderTesisSingleReportHtml(b, {fotografsiz: !fotoDahil}));
+    const stilEsles = htmls[0].match(/<style>([\s\S]*?)<\/style>/);
+    const stil = stilEsles ? stilEsles[1] : '';
+    const govde = h => h.slice(h.indexOf('<div class="sheet">'), h.lastIndexOf('<script>window.addEventListener')).trim();
+    const kisaAd = tesisTuruAdi(activeTesisTuru);
+    const sec = id => { const s = document.getElementById(id); return s.value==='all' ? 'Tümü' : s.options[s.selectedIndex].text; };
+    const durumMetin = b => b.durum==='aktif' ? 'Aktif' : b.durum==='devredisi' ? 'Devre Dışı' : '—';
+    const tadMetin = b => b.tadilatIhtiyaci==='evet' ? 'Var' : b.tadilatIhtiyaci==='hayir' ? 'Yok' : '—';
+    const kapak = `
+      <div class="sheet">
+        <div class="head">
+          <h1>${esc(kisaAd)} — Detaylı Rapor Dökümü</h1>
+          <div class="sub">${rows.length} kayıt · Oluşturma Tarihi: ${fmtDate(Date.now())}</div>
+        </div>
+        <div class="blok" style="margin-bottom:16px;">
+          <h3>Seçim Kriterleri</h3>
+          ${['İlçe:td-ilce','Mahalle:td-mahalle',isimLabel(activeTesisTuru)+':td-isim','Durum:td-durum','Tadilat İhtiyacı:td-tadilat'].map(x=>{ const [e,id]=x.split(':'); return `<div class="bilgi-satir"><span class="k">${esc(e)}</span><span class="v">${esc(sec(id))}</span></div>`; }).join('')}
+          <div class="bilgi-satir"><span class="k">Fotoğraflar</span><span class="v">${fotoDahil?'Dahil':'Dahil değil'}</span></div>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead><tr>${['#','İlçe','Mahalle',isimLabel(activeTesisTuru),'Durum','Tadilat'].map(h=>`<th style="text-align:left;padding:6px 8px;border-bottom:1px solid #DDE3DD;color:#54655F;font-size:10.5px;text-transform:uppercase;">${esc(h)}</th>`).join('')}</tr></thead>
+          <tbody>${rows.map((b,i)=>`<tr>${[i+1,b.ilce,b.mahalle,b.isim,durumMetin(b),tadMetin(b)].map(v=>`<td style="padding:6px 8px;border-bottom:1px solid #EEF1EC;">${esc(String(v===undefined||v===null||v===''?'—':v))}</td>`).join('')}</tr>`).join('')}</tbody>
+        </table>
+      </div>`;
+    const ek = `
+      .sheet{margin-bottom:24px;page-break-after:always;break-after:page;}
+      .sheet:last-of-type{page-break-after:auto;break-after:auto;}
+      .foto-grid{grid-template-columns:repeat(2,1fr) !important;gap:12px !important;}
+      .foto-grid img{aspect-ratio:4/3 !important;page-break-inside:avoid;break-inside:avoid;}
+    `;
+    const html = `<!DOCTYPE html>
+<html lang="tr"><head><meta charset="UTF-8"><title>${esc(kisaAd)} — Detaylı Rapor Dökümü</title>
+<style>${stil}${ek}</style></head>
+<body>
+  <div class="toolbar"><button class="btn" onclick="window.print()">PDF Olarak İndir / Yazdır</button></div>
+  ${kapak}
+  ${htmls.map(govde).join('\n')}
+</body></html>`;
+
+    const blob = new Blob([html], {type:'text/html'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.target = '_blank'; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url), 120000);
+    closeTesisDetayRapor();
+  }catch(e){
+    console.error('Detaylı rapor oluşturma hatası', e);
+    alert('Rapor oluşturulurken bir hata oluştu: ' + e.message);
+  }
+}
+
 function openTesisReport(){
   try{
     const kisaAd = (MENU_TURLER.find(m=>m.turu===activeTesisTuru)||{}).kisaAd || activeTesisTuru;
@@ -5600,7 +5742,7 @@ function generateTesisReport(){
 }
 
 /* ---- Tek Tesise Ait Tek Sayfa PDF Raporu ---- */
-function renderTesisSingleReportHtml(b){
+function renderTesisSingleReportHtml(b, opts){
   const baslik = b.isim || 'İsim Girilmedi';
   const satir = (etiket, deger) => `
     <div class="bilgi-satir"><span class="k">${esc(etiket)}</span><span class="v">${deger?esc(deger):'—'}</span></div>
@@ -5761,6 +5903,7 @@ function renderTesisSingleReportHtml(b){
     const kk = DATA.find(x=>x.id===b.atilKaynakId);
     if(kk) Object.values(kk.photos||{}).forEach(arr=>(arr||[]).filter(Boolean).forEach(u=>tumFotograflar.push(u)));
   }
+  if(opts && opts.fotografsiz) tumFotograflar.length = 0;
   let atilBlok = '';
   if(b.tesisTuru==='Atıl Yapı'){
     const ab = atilBilgi(b);
