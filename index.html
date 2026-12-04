@@ -436,6 +436,7 @@ header p{margin:1px 0 0;font-size:11px;color:#B9C9C2;}
   </div>
 
   <div class="main-content">
+    <div id="listeGeri" style="display:none;padding:14px 32px 0;font-size:13.5px;font-weight:600;"></div>
     <div class="content-toolbar" id="contentToolbar" style="display:none;">
       <h2 class="disp" id="contentTitle"></h2>
       <div class="actions" id="toolbarActionsTesis">
@@ -989,6 +990,7 @@ function hideAllViews(){
   document.getElementById('toolbarActionsArac').style.display = 'none';
   document.getElementById('toolbarActionsPanorama').style.display = 'none';
   const _db = document.getElementById('dashBack'); if(_db) _db.style.display = 'none';
+  const _lg = document.getElementById('listeGeri'); if(_lg) _lg.style.display = 'none';
 }
 function showDashboard(){
   if(!izniVar('altyapi')){ showPlaceholder('Altyapı Tesisleri','🔧'); return; }
@@ -1036,6 +1038,15 @@ function showTesisList(turu){
   const kisaAd = (MENU_TURLER.find(m=>m.turu===turu)||{}).kisaAd || turu;
   hideAllViews();
   document.getElementById('contentTitle').textContent = kisaAd + ' Listesi';
+  const geri = document.getElementById('listeGeri');
+  const gbtn = (metin, fn) => `<button onclick="${fn}" style="background:none;border:none;color:var(--teal);font-weight:600;font-size:13.5px;cursor:pointer;padding:0;">← ${metin}</button>`;
+  if(currentSection==='altyapi'){
+    const grup = ALTYAPI_GRUPLARI.find(g=>g.turler.includes(turu));
+    geri.innerHTML = gbtn('Altyapı Tesisleri','showDashboard()') + (grup ? ` <span style="color:var(--ink-soft);margin:0 6px;">/</span> ` + gbtn(grup.ad+' Özeti',`showAltyapiGrup('${grup.key}')`) : '');
+  }else{
+    geri.innerHTML = gbtn('Binalar ve Yapılar','showBinalarDashboard()');
+  }
+  geri.style.display = '';
   document.getElementById('contentToolbar').style.display = '';
   document.getElementById('toolbarActionsTesis').style.display = '';
   document.getElementById('btnAtilHavuz').style.display = (turu==='Atıl Yapı') ? '' : 'none';
