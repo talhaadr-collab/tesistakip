@@ -171,6 +171,18 @@ header p{margin:1px 0 0;font-size:11px;color:#B9C9C2;}
 
 /* ---------- REPORT / LIST VIEW ---------- */
 .report-wrap{padding:18px 32px 60px;}
+/* Liste ekranlarında üst alan (yol, başlık, filtreler) sabit, yalnızca tablo kayar */
+.main-content.lista-modu{display:flex;flex-direction:column;overflow:hidden;}
+.main-content.lista-modu > #listeGeri,.main-content.lista-modu > .content-toolbar{flex:none;}
+.main-content.lista-modu > #reportView,.main-content.lista-modu > #aracListView,.main-content.lista-modu > #personelView,.main-content.lista-modu > #panoramaView{
+  flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:0;
+}
+.main-content.lista-modu > #reportView > *,.main-content.lista-modu > #aracListView > *,.main-content.lista-modu > #personelView > *,.main-content.lista-modu > #panoramaView > *{flex:none;}
+.main-content.lista-modu #rep-table,.main-content.lista-modu #ar-table,.main-content.lista-modu #pl-table,.main-content.lista-modu #pe-table{
+  flex:1 1 auto;min-height:0;overflow:auto;padding-bottom:30px;
+}
+.main-content.lista-modu .rep-tbl{overflow:visible;}
+.main-content.lista-modu .rep-tbl thead th{position:sticky;top:0;z-index:2;box-shadow:0 1px 0 var(--line);}
 
 /* ---------- MENU (eski basit kategori ekranı, yedek) ---------- */
 .menu-wrap{padding:44px 32px 60px;max-width:900px;margin:0 auto;}
@@ -974,7 +986,12 @@ function closeSidebar(){
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('sidebarBackdrop').classList.remove('open');
 }
+function listeModu(acik){
+  const mc = document.querySelector('.main-content');
+  if(mc) mc.classList.toggle('lista-modu', !!acik);
+}
 function hideAllViews(){
+  listeModu(false);
   closeSidebar(); // bir menü öğesine gidildiğinde mobilde kayan menü otomatik kapansın
   document.getElementById('contentToolbar').style.display = 'none';
   document.getElementById('dashView').style.display = 'none';
@@ -1047,6 +1064,7 @@ function showTesisList(turu){
     geri.innerHTML = gbtn('Binalar ve Yapılar','showBinalarDashboard()');
   }
   geri.style.display = '';
+  listeModu(true);
   document.getElementById('contentToolbar').style.display = '';
   document.getElementById('toolbarActionsTesis').style.display = '';
   document.getElementById('btnAtilHavuz').style.display = (turu==='Atıl Yapı') ? '' : 'none';
@@ -1147,6 +1165,7 @@ function showAracList(kategori){
   document.getElementById('toolbarActionsArac').style.display = '';
   document.getElementById('btnYeniArac').textContent = kategori==='Araç' ? '+ Yeni Araç Ekle' : '+ Yeni Ekipman Ekle';
   document.getElementById('aracListView').style.display = '';
+  listeModu(true);
   setActiveNav('arac');
   aracFilters = {search:'', tip:'all', ilce:'all', mulkiyet:'all', sirala:'default'};
   renderAracShell(true);
@@ -2097,6 +2116,7 @@ function showPersonelIsleri(){
   document.getElementById('contentToolbar').style.display = '';
   document.getElementById('toolbarActionsPersonel').style.display = '';
   document.getElementById('personelView').style.display = '';
+  listeModu(true);
   personelFilters = {search:'', ilce:'all', kanGrubu:'all', kadro:'all', ehliyet:'all', mezuniyet:'all', gorev:'all'};
   renderPersonelShell(true);
 }
@@ -2828,6 +2848,7 @@ function showPanoramaHaritaSayfasi(){
 function showPanoramaEnvanterSayfasi(){
   currentView = 'panorama-envanter';
   panoramaSayfaOrtakAyar('Mahalle Envanteri', true);
+  listeModu(true);
   renderPanoramaEnvanterTab(document.getElementById('panoramaView'));
 }
 
