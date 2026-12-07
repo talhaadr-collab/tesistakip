@@ -901,6 +901,7 @@ function blank(){
     depoyaUlasimVarMi:"", aracUlasimiMumkunMu:"", yolDurumu:"", kisinUlasim:"", mudahaleKolayligi:"",
     tadilatIhtiyaci: null, // 'evet' | 'hayir'
     tadilatAciklama: "",   // yalnızca ihtiyaç "evet" ise anlamlı
+    tadilatMaddeleri: {},  // yalnızca Su Deposu: kontrol listesi {madde: true/false}
     enlem:"", boylam:"",   // Google Maps konumu
     photos:{}         // { grupKey: [url|null, url|null, ...] } — 'tadilat' grubu da burada tutulur
   };
@@ -4891,6 +4892,7 @@ function genelFields(b){
     </div>
   `;
   if(b.tadilatIhtiyaci === 'evet'){
+    if(b.tesisTuru === 'Su Deposu') html += depoTadilatKontrolHtml(b);
     html += `
       <div class="field"><label>Tadilat Açıklaması</label>
         <textarea oninput="updateTextField('${b.id}','tadilatAciklama',this.value)" placeholder="Neyin tadilata ihtiyacı olduğunu kısaca açıklayın">${esc(b.tadilatAciklama)}</textarea>
@@ -5035,6 +5037,44 @@ function rowClassFor(b){
   if(b.durum==='devredisi') return 'row-devredisi';
   if(b.tadilatIhtiyaci==='evet') return 'row-tadilat';
   return '';
+}
+const DEPO_TADILAT_MADDELERI = [
+  {key:'telCitVar', label:'Tel çit var'},
+  {key:'telCitHasarli', label:'Tel çit kısmen yıkılmış / hasarlı'},
+  {key:'boyaIhtiyaci', label:'Boya ihtiyacı var'},
+  {key:'sivaIhtiyaci', label:'Sıva ihtiyacı var'},
+  {key:'manevraBorulariHasarli', label:'Manevra odası boruları hasarlı / eski'},
+  {key:'vanalarCalismiyor', label:'Vanalar ve diğer armatürler çalışmıyor / eski'},
+  {key:'korkulukVar', label:'Korkuluk var'},
+  {key:'korkulukHasarli', label:'Korkuluk kırık / hasarlı'},
+  {key:'sabitMerdivenVar', label:'Sabit merdiven var'},
+  {key:'sabitMerdivenHasarli', label:'Sabit merdiven hasarlı'},
+  {key:'girisMerdiveniHasarli', label:'Depo bina giriş merdiveni hasarlı'},
+  {key:'pencereKapiHasarli', label:'Pencere ve kapılar hasarlı'},
+  {key:'havalandirmaBacasiHasarli', label:'Havalandırma bacası hasarlı'},
+  {key:'yolAcik', label:'Yol açık'}
+];
+async function toggleTadilatMadde(id, key, deger){
+  const b = DATA.find(x=>x.id===id);
+  if(!b) return;
+  if(!b.tadilatMaddeleri || typeof b.tadilatMaddeleri!=='object') b.tadilatMaddeleri = {};
+  b.tadilatMaddeleri[key] = !!deger;
+  b.updatedAt = Date.now();
+  await pushRecord(b);
+}
+function depoTadilatKontrolHtml(b){
+  const m = b.tadilatMaddeleri || {};
+  return `
+    <div class="field"><label>Tadilat Kontrol Listesi</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;">
+        ${DEPO_TADILAT_MADDELERI.map(x=>`
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;text-transform:none;font-weight:500;font-size:13px;color:var(--ink);">
+            <input type="checkbox" ${m[x.key]?'checked':''} onchange="toggleTadilatMadde('${b.id}','${x.key}',this.checked)" style="width:16px;height:16px;flex:none;">
+            ${x.label}
+          </label>`).join('')}
+      </div>
+    </div>
+  `;
 }
 function tadilatBadgeGoster(b){
   if(b.tadilatIhtiyaci==='evet') return `<span class="badge" style="background:var(--rust-soft);color:var(--rust);">Var</span>`;
@@ -6015,6 +6055,7 @@ body{font-family:'Inter',sans-serif;color:#16302B;margin:0;padding:32px;backgrou
       ${b.tesisTuru==='Atıl Yapı' ? '' : `<div class="blok" style="grid-column:1 / -1;">
         <h3>Tadilat</h3>
         ${satir('Tadilat İhtiyacı', b.tadilatIhtiyaci==='evet'?'Var':b.tadilatIhtiyaci==='hayir'?'Yok':'Belirtilmedi')}
+        ${(b.tesisTuru==='Su Deposu' && b.tadilatIhtiyaci==='evet') ? DEPO_TADILAT_MADDELERI.map(x=>satir(x.label, (b.tadilatMaddeleri||{})[x.key] ? 'Evet' : 'Hayır')).join('') : ''}
         ${b.tadilatIhtiyaci==='evet' ? satir('Açıklama', b.tadilatAciklama) : ''}
       </div>`}
     </div>
