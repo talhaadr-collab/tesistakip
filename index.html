@@ -544,6 +544,15 @@ header p{margin:1px 0 0;font-size:11px;color:#B9C9C2;}
         <select id="td-tadilat" onchange="tdSayiGuncelle()">
           <option value="all">Tümü</option><option value="evet">Var</option><option value="hayir">Yok</option>
         </select></div>
+      <div class="field" id="td-maddeler-alan" style="display:none;">
+        <label>Tadilat Maddeleri (işaretlenenlere göre filtrele)</label>
+        <div id="td-maddeler" style="display:grid;grid-template-columns:1fr;gap:6px;"></div>
+        <select id="td-madde-mod" onchange="tdSayiGuncelle()" style="margin-top:8px;">
+          <option value="biri">İşaretlenenlerden en az biri olan kayıtlar</option>
+          <option value="tumu">İşaretlenenlerin hepsi olan kayıtlar</option>
+        </select>
+        <p class="help">Hiçbiri işaretli değilse tadilat ihtiyacı olan tüm depolar raporlanır.</p>
+      </div>
       <label style="display:flex;align-items:center;gap:9px;cursor:pointer;text-transform:none;font-weight:500;font-size:13.5px;color:var(--ink);margin-bottom:10px;">
         <input type="checkbox" id="td-foto" checked style="width:17px;height:17px;flex:none;"> Fotoğrafları dahil et
       </label>
@@ -5039,20 +5048,24 @@ function rowClassFor(b){
   return '';
 }
 const DEPO_TADILAT_MADDELERI = [
-  {key:'telCitVar', label:'Tel çit var'},
+  {key:'telCitYok', label:'Tel çit yok'},
   {key:'telCitHasarli', label:'Tel çit kısmen yıkılmış / hasarlı'},
+  {key:'telCitKapisi', label:'Tel çit kapısı yok / hasarlı'},
   {key:'boyaIhtiyaci', label:'Boya ihtiyacı var'},
   {key:'sivaIhtiyaci', label:'Sıva ihtiyacı var'},
   {key:'manevraBorulariHasarli', label:'Manevra odası boruları hasarlı / eski'},
   {key:'vanalarCalismiyor', label:'Vanalar ve diğer armatürler çalışmıyor / eski'},
-  {key:'korkulukVar', label:'Korkuluk var'},
+  {key:'korkulukYok', label:'Korkuluk yok'},
   {key:'korkulukHasarli', label:'Korkuluk kırık / hasarlı'},
-  {key:'sabitMerdivenVar', label:'Sabit merdiven var'},
+  {key:'sabitMerdivenYok', label:'Sabit merdiven yok'},
   {key:'sabitMerdivenHasarli', label:'Sabit merdiven hasarlı'},
   {key:'girisMerdiveniHasarli', label:'Depo bina giriş merdiveni hasarlı'},
   {key:'pencereKapiHasarli', label:'Pencere ve kapılar hasarlı'},
   {key:'havalandirmaBacasiHasarli', label:'Havalandırma bacası hasarlı'},
-  {key:'yolAcik', label:'Yol açık'}
+  {key:'yolKapali', label:'Depo ulaşım yolu kapalı / ulaşımı zor'},
+  {key:'betonarmeHasarli', label:'Betonarme kırık ve patlak'},
+  {key:'suYalitimi', label:'Su yalıtımı yok / su sızdırıyor'},
+  {key:'yapisalGuvenlik', label:'Binanın yapısal güvenliği yok / acil yıkılması gerekli'}
 ];
 async function toggleTadilatMadde(id, key, deger){
   const b = DATA.find(x=>x.id===id);
@@ -5359,13 +5372,21 @@ function tdSecenekleriDoldur(){
 function tdEslesenler(){
   const v = id => document.getElementById(id).value;
   const ilce=v('td-ilce'), mah=v('td-mahalle'), isim=v('td-isim'), durum=v('td-durum'), tad=v('td-tadilat');
-  const rows = tdAdaylar().filter(b=>
+  let rows = tdAdaylar().filter(b=>
     (ilce==='all' || (b.ilce||'').trim()===ilce) &&
     (mah==='all' || (b.mahalle||'').trim()===mah) &&
     (isim==='all' || (b.isim||'').trim()===isim) &&
     (durum==='all' || b.durum===durum) &&
     (tad==='all' || b.tadilatIhtiyaci===tad)
   );
+  const maddeler = tdSeciliMaddeler();
+  if(maddeler.length){
+    const mod = document.getElementById('td-madde-mod').value;
+    rows = rows.filter(b=>{
+      const m = b.tadilatMaddeleri || {};
+      return mod==='tumu' ? maddeler.every(k=>m[k]) : maddeler.some(k=>m[k]);
+    });
+  }
   if(activeTesisTuru==='Atıksu Terfi Merkezi'){
     rows.sort((a,b)=> (Number(a.siraNo)||0)-(Number(b.siraNo)||0) || (a.isim||'').localeCompare(b.isim||'','tr'));
   }else{
@@ -5373,7 +5394,14 @@ function tdEslesenler(){
   }
   return rows;
 }
+function tdSeciliMaddeler(){
+  const alan = document.getElementById('td-maddeler-alan');
+  if(!alan || alan.style.display==='none') return [];
+  return Array.from(document.querySelectorAll('.td-madde-cb:checked')).map(x=>x.value);
+}
 function tdSayiGuncelle(){
+  const alan = document.getElementById('td-maddeler-alan');
+  if(alan) alan.style.display = (activeTesisTuru==='Su Deposu' && document.getElementById('td-tadilat').value==='evet') ? '' : 'none';
   const el = document.getElementById('td-sayi');
   if(el) el.textContent = `${tdEslesenler().length} kayıt rapora dahil edilecek.`;
 }
@@ -5385,6 +5413,11 @@ function openTesisDetayRapor(){
     document.getElementById('td-durum').value = 'all';
     document.getElementById('td-tadilat').value = 'all';
     document.getElementById('td-foto').checked = true;
+    document.getElementById('td-maddeler').innerHTML = DEPO_TADILAT_MADDELERI.map(x=>`
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;text-transform:none;font-weight:500;font-size:13px;color:var(--ink);">
+        <input type="checkbox" class="td-madde-cb" value="${x.key}" onchange="tdSayiGuncelle()" style="width:16px;height:16px;flex:none;"> ${x.label}
+      </label>`).join('');
+    document.getElementById('td-madde-mod').value = 'biri';
     tdSecenekleriDoldur();
     document.getElementById('tdOverlay').classList.add('open');
   }catch(e){
@@ -5415,6 +5448,7 @@ function generateTesisDetayRapor(){
         <div class="blok" style="margin-bottom:16px;">
           <h3>Seçim Kriterleri</h3>
           ${['İlçe:td-ilce','Mahalle:td-mahalle',isimLabel(activeTesisTuru)+':td-isim','Durum:td-durum','Tadilat İhtiyacı:td-tadilat'].map(x=>{ const [e,id]=x.split(':'); return `<div class="bilgi-satir"><span class="k">${esc(e)}</span><span class="v">${esc(sec(id))}</span></div>`; }).join('')}
+          ${tdSeciliMaddeler().length ? `<div class="bilgi-satir"><span class="k">Tadilat Maddeleri (${document.getElementById('td-madde-mod').value==='tumu'?'hepsi':'en az biri'})</span><span class="v">${esc(DEPO_TADILAT_MADDELERI.filter(x=>tdSeciliMaddeler().includes(x.key)).map(x=>x.label).join('; '))}</span></div>` : ''}
           <div class="bilgi-satir"><span class="k">Fotoğraflar</span><span class="v">${fotoDahil?'Dahil':'Dahil değil'}</span></div>
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:12px;">
