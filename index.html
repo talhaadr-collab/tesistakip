@@ -544,6 +544,10 @@ header p{margin:1px 0 0;font-size:11px;color:#B9C9C2;}
         <select id="td-tadilat" onchange="tdSayiGuncelle()">
           <option value="all">Tümü</option><option value="evet">Var</option><option value="hayir">Yok</option>
         </select></div>
+      <div class="field">
+        <label>Rapora Dahil Edilecek Bölümler</label>
+        <div id="td-bolumler" style="display:grid;grid-template-columns:1fr;gap:6px;"></div>
+      </div>
       <div class="field" id="td-maddeler-alan" style="display:none;">
         <label>Tadilat Maddeleri (işaretlenenlere göre filtrele)</label>
         <div id="td-maddeler" style="display:grid;grid-template-columns:1fr;gap:6px;"></div>
@@ -911,6 +915,7 @@ function blank(){
     tadilatIhtiyaci: null, // 'evet' | 'hayir'
     tadilatAciklama: "",   // yalnızca ihtiyaç "evet" ise anlamlı
     tadilatMaddeleri: {},  // yalnızca Su Deposu: kontrol listesi {madde: true/false}
+    tadilatMiktarlari: {}, // yalnızca Su Deposu: {madde: metre / m²}
     enlem:"", boylam:"",   // Google Maps konumu
     photos:{}         // { grupKey: [url|null, url|null, ...] } — 'tadilat' grubu da burada tutulur
   };
@@ -5067,12 +5072,42 @@ const DEPO_TADILAT_MADDELERI = [
   {key:'suYalitimi', label:'Su yalıtımı yok / su sızdırıyor'},
   {key:'yapisalGuvenlik', label:'Binanın yapısal güvenliği yok / acil yıkılması gerekli'}
 ];
+const DEPO_TADILAT_MIKTAR = {
+  telCitYok:{birim:'m', etiket:'Kaç metre?', kisa:'Tel Çit Yok (m)'},
+  telCitHasarli:{birim:'m', etiket:'Hasarlı kısım kaç metre?', kisa:'Tel Çit Hasarlı (m)'},
+  boyaIhtiyaci:{birim:'m²', etiket:'Kaç m²?', kisa:'Boya (m²)'},
+  sivaIhtiyaci:{birim:'m²', etiket:'Kaç m²?', kisa:'Sıva (m²)'},
+  manevraBorulariHasarli:{birim:'m', etiket:'Kaç metre boru değişecek?', kisa:'Boru Değişimi (m)'},
+  yolKapali:{birim:'m', etiket:'Kaç metre yol açılacak?', kisa:'Yol Açılması (m)'}
+};
+function depoTadilatMiktar(b, key){
+  if(b.tadilatIhtiyaci!=='evet' || !(b.tadilatMaddeleri||{})[key]) return 0;
+  const v = parseFloat(String((b.tadilatMiktarlari||{})[key]||'').replace(',','.'));
+  return isNaN(v) ? 0 : v;
+}
+function depoTadilatDegerMetni(b, x){
+  if(!(b.tadilatMaddeleri||{})[x.key]) return 'Hayır';
+  const mk = DEPO_TADILAT_MIKTAR[x.key];
+  const v = String((b.tadilatMiktarlari||{})[x.key]||'').trim();
+  return (mk && v) ? `Evet — ${v} ${mk.birim}` : 'Evet';
+}
+let tadMiktarTimer = {};
+function updateTadilatMiktar(id, key, val){
+  const b = DATA.find(x=>x.id===id);
+  if(!b) return;
+  if(!b.tadilatMiktarlari || typeof b.tadilatMiktarlari!=='object') b.tadilatMiktarlari = {};
+  b.tadilatMiktarlari[key] = val;
+  b.updatedAt = Date.now();
+  clearTimeout(tadMiktarTimer[id+key]);
+  tadMiktarTimer[id+key] = setTimeout(()=>pushRecord(b), 700);
+}
 async function toggleTadilatMadde(id, key, deger){
   const b = DATA.find(x=>x.id===id);
   if(!b) return;
   if(!b.tadilatMaddeleri || typeof b.tadilatMaddeleri!=='object') b.tadilatMaddeleri = {};
   b.tadilatMaddeleri[key] = !!deger;
   b.updatedAt = Date.now();
+  renderModal();
   await pushRecord(b);
 }
 function depoTadilatKontrolHtml(b){
@@ -5080,11 +5115,20 @@ function depoTadilatKontrolHtml(b){
   return `
     <div class="field"><label>Tadilat Kontrol Listesi</label>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;">
-        ${DEPO_TADILAT_MADDELERI.map(x=>`
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;text-transform:none;font-weight:500;font-size:13px;color:var(--ink);">
-            <input type="checkbox" ${m[x.key]?'checked':''} onchange="toggleTadilatMadde('${b.id}','${x.key}',this.checked)" style="width:16px;height:16px;flex:none;">
-            ${x.label}
-          </label>`).join('')}
+        ${DEPO_TADILAT_MADDELERI.map(x=>{
+          const mk = DEPO_TADILAT_MIKTAR[x.key];
+          return `
+          <div>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;text-transform:none;font-weight:500;font-size:13px;color:var(--ink);">
+              <input type="checkbox" ${m[x.key]?'checked':''} onchange="toggleTadilatMadde('${b.id}','${x.key}',this.checked)" style="width:16px;height:16px;flex:none;">
+              ${x.label}
+            </label>
+            ${(mk && m[x.key]) ? `<div style="display:flex;align-items:center;gap:8px;margin:6px 0 4px 24px;">
+              <input type="text" inputmode="decimal" value="${esc((b.tadilatMiktarlari||{})[x.key])}" placeholder="${mk.etiket}" oninput="updateTadilatMiktar('${b.id}','${x.key}',this.value)" style="padding:6px 10px;font-size:13px;">
+              <span style="font-size:12.5px;font-weight:600;color:var(--ink-soft);">${mk.birim}</span>
+            </div>` : ''}
+          </div>`;
+        }).join('')}
       </div>
     </div>
   `;
@@ -5394,6 +5438,27 @@ function tdEslesenler(){
   }
   return rows;
 }
+function tdBolumTanimlari(){
+  const l = [
+    {key:'genel', label:'Genel Bilgiler', v:true},
+    {key:'teknik', label:'Teknik Özellikler / Açıklama', v:true},
+    {key:'ozel', label:'Türe özel bilgiler (ada/parsel, kaynaklar, mahalleler vb.)', v:true},
+    {key:'tadilat', label:'Tadilat (kontrol listesi ve metrajlar)', v:true}
+  ];
+  if(activeTesisTuru==='Su Deposu'){
+    l.push({key:'halkSagligi', label:'Halk Sağlığı Bilgileri', v:false},
+           {key:'fiziksel', label:'Fiziksel Durum ve Güvenlik', v:false},
+           {key:'isletme', label:'İşletme Sistemleri', v:false},
+           {key:'erisim', label:'Erişim ve Ulaşım', v:false});
+  }
+  return l;
+}
+function tdGizlenecekBolumler(){
+  return tdBolumTanimlari().filter(x=>{
+    const cb = document.querySelector('.td-bolum-cb[value="'+x.key+'"]');
+    return cb && !cb.checked;
+  }).map(x=>x.key);
+}
 function tdSeciliMaddeler(){
   const alan = document.getElementById('td-maddeler-alan');
   if(!alan || alan.style.display==='none') return [];
@@ -5418,6 +5483,10 @@ function openTesisDetayRapor(){
         <input type="checkbox" class="td-madde-cb" value="${x.key}" onchange="tdSayiGuncelle()" style="width:16px;height:16px;flex:none;"> ${x.label}
       </label>`).join('');
     document.getElementById('td-madde-mod').value = 'biri';
+    document.getElementById('td-bolumler').innerHTML = tdBolumTanimlari().map(x=>`
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;text-transform:none;font-weight:500;font-size:13px;color:var(--ink);">
+        <input type="checkbox" class="td-bolum-cb" value="${x.key}" ${x.v?'checked':''} style="width:16px;height:16px;flex:none;"> ${x.label}
+      </label>`).join('');
     tdSecenekleriDoldur();
     document.getElementById('tdOverlay').classList.add('open');
   }catch(e){
@@ -5431,7 +5500,8 @@ function generateTesisDetayRapor(){
     const rows = tdEslesenler();
     if(rows.length===0){ alert('Seçilen kriterlere uyan kayıt bulunamadı.'); return; }
     const fotoDahil = document.getElementById('td-foto').checked;
-    const htmls = rows.map(b=>renderTesisSingleReportHtml(b, {fotografsiz: !fotoDahil}));
+    const gizle = tdGizlenecekBolumler();
+    const htmls = rows.map(b=>renderTesisSingleReportHtml(b, {fotografsiz: !fotoDahil, gizle}));
     const stilEsles = htmls[0].match(/<style>([\s\S]*?)<\/style>/);
     const stil = stilEsles ? stilEsles[1] : '';
     const govde = h => h.slice(h.indexOf('<div class="sheet">'), h.lastIndexOf('<script>window.addEventListener')).trim();
@@ -5456,6 +5526,27 @@ function generateTesisDetayRapor(){
           <tbody>${rows.map((b,i)=>`<tr>${[i+1,b.ilce,b.mahalle,b.isim,durumMetin(b),tadMetin(b)].map(v=>`<td style="padding:6px 8px;border-bottom:1px solid #EEF1EC;">${esc(String(v===undefined||v===null||v===''?'—':v))}</td>`).join('')}</tr>`).join('')}</tbody>
         </table>
       </div>`;
+    let metrajHtml = '';
+    if(activeTesisTuru==='Su Deposu' && !gizle.includes('tadilat')){
+      const keys = Object.keys(DEPO_TADILAT_MIKTAR);
+      const satirlar = rows.map(b=>({b, d: keys.map(k=>depoTadilatMiktar(b,k))})).filter(x=>x.d.some(v=>v>0));
+      if(satirlar.length){
+        const topl = keys.map((k,i)=>satirlar.reduce((s,x)=>s+x.d[i],0));
+        const fmt = v => v ? v.toLocaleString('tr-TR') : '—';
+        const th = h => `<th style="text-align:right;padding:6px 8px;border-bottom:1px solid #DDE3DD;color:#54655F;font-size:10px;text-transform:uppercase;">${esc(h)}</th>`;
+        metrajHtml = `
+          <div class="blok" style="margin-top:16px;">
+            <h3>Tadilat Metraj Özeti</h3>
+            <table style="width:100%;border-collapse:collapse;font-size:12px;">
+              <thead><tr><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #DDE3DD;color:#54655F;font-size:10px;text-transform:uppercase;">Depo</th>${keys.map(k=>th(DEPO_TADILAT_MIKTAR[k].kisa)).join('')}</tr></thead>
+              <tbody>
+                ${satirlar.map(x=>`<tr><td style="padding:6px 8px;border-bottom:1px solid #EEF1EC;">${esc([x.b.ilce,x.b.mahalle,x.b.isim].filter(Boolean).join(' / '))}</td>${x.d.map(v=>`<td style="padding:6px 8px;border-bottom:1px solid #EEF1EC;text-align:right;">${fmt(v)}</td>`).join('')}</tr>`).join('')}
+                <tr style="font-weight:700;background:#E3F0EB;"><td style="padding:7px 8px;">TOPLAM</td>${topl.map(v=>`<td style="padding:7px 8px;text-align:right;">${fmt(v)}</td>`).join('')}</tr>
+              </tbody>
+            </table>
+          </div>`;
+      }
+    }
     const ek = `
       .sheet{margin-bottom:24px;page-break-after:always;break-after:page;}
       .sheet:last-of-type{page-break-after:auto;break-after:auto;}
@@ -5468,6 +5559,7 @@ function generateTesisDetayRapor(){
 <body>
   <div class="toolbar"><button class="btn" onclick="window.print()">PDF Olarak İndir / Yazdır</button></div>
   ${kapak}
+  ${metrajHtml ? `<div class="sheet"><div class="head"><h1>Tadilat Metraj Özeti</h1><div class="sub">Seçilen kayıtların toplam metrajı</div></div>${metrajHtml}</div>` : ''}
   ${htmls.map(govde).join('\n')}
 </body></html>`;
 
@@ -5849,6 +5941,7 @@ function generateTesisReport(){
 
 /* ---- Tek Tesise Ait Tek Sayfa PDF Raporu ---- */
 function renderTesisSingleReportHtml(b, opts){
+  const goster = k => !(opts && Array.isArray(opts.gizle) && opts.gizle.includes(k));
   const baslik = b.isim || 'İsim Girilmedi';
   const satir = (etiket, deger) => `
     <div class="bilgi-satir"><span class="k">${esc(etiket)}</span><span class="v">${deger?esc(deger):'—'}</span></div>
@@ -5945,6 +6038,7 @@ function renderTesisSingleReportHtml(b, opts){
     const toplamBeslemeDebisi = depoKaynakToplamDebi(b);
 
     depoBlok = `
+${goster('ozel') ? `
       <div class="blok" style="grid-column:1 / -1;">
         <h3>Ada/Parsel ve Beslendiği Kaynaklar</h3>
         ${satir('Ada/Parsel Bilgisi', b.adaParsel)}
@@ -5959,6 +6053,8 @@ function renderTesisSingleReportHtml(b, opts){
           </div>
         </div>
       </div>
+` : ''}
+${goster('halkSagligi') ? `
       <div class="blok">
         <h3>Halk Sağlığı Bilgileri</h3>
         ${satir('Manevra Odası Var mı?', b.manevraOdasiVarMi)}
@@ -5970,6 +6066,8 @@ function renderTesisSingleReportHtml(b, opts){
         ${satir('Numune Alma Musluğu Var mı?', b.numuneAlmaMuslugu)}
         ${satir('Su ile Temas Var mı?', b.suIleTemasVarMi)}
       </div>
+` : ''}
+${goster('fiziksel') ? `
       <div class="blok">
         <h3>Fiziksel Durum ve Güvenlik</h3>
         ${satir('Havalandırma Durumu', b.havalandirmaDurumu)}
@@ -5978,6 +6076,8 @@ function renderTesisSingleReportHtml(b, opts){
         ${satir('Fiziksel Durumu', b.fizikselDurumu)}
         ${satir('Güvenlik Durumu (Genel)', b.guvenlikDurumuGenel)}
       </div>
+` : ''}
+${goster('isletme') ? `
       <div class="blok">
         <h3>İşletme Sistemleri</h3>
         ${satir('Elektrik Var mı?', b.elektrikVarMi)}
@@ -5990,6 +6090,8 @@ function renderTesisSingleReportHtml(b, opts){
         ${satir('Depo Üst Gözlem Kapağı Var mı?', b.depoUstGozlemKapagiVarMi)}
         ${satir('Gözler Arası By-Pass Vanası Var mı?', b.gozlerArasiByPassVanasiVarMi)}
       </div>
+` : ''}
+${goster('erisim') ? `
       <div class="blok" style="grid-column:1 / -1;">
         <h3>Erişim ve Ulaşım</h3>
         ${satir('Depoya Ulaşım Var mı?', b.depoyaUlasimVarMi)}
@@ -5998,6 +6100,7 @@ function renderTesisSingleReportHtml(b, opts){
         ${satir('Kışın Ulaşım', b.kisinUlasim)}
         ${satir('Müdahale Kolaylığı', b.mudahaleKolayligi)}
       </div>
+` : ''}
     `;
   }
 
@@ -6058,38 +6161,34 @@ body{font-family:'Inter',sans-serif;color:#16302B;margin:0;padding:32px;backgrou
       <div class="sub">${esc(b.tesisTuru)||'—'}${(b.ilce||b.mahalle)?' · '+esc([b.ilce,b.mahalle].filter(Boolean).join(' / ')):''}</div>
     </div>
     <div class="bloklar">
-      <div class="blok">
+      ${!goster('genel') ? '' : `<div class="blok">
         <h3>Genel Bilgiler</h3>
         ${satir('Tesis Türü', b.tesisTuru)}
         ${satir(isimLabel(b.tesisTuru), b.isim)}
         ${satir('İlçe', b.ilce)}
         ${satir('Mahalle', b.mahalle)}
         ${b.tesisTuru==='Atıl Yapı' ? '' : satir('Durum', durumMetin) + satir('Devreye Alma Tarihi', b.yapimTarihi ? fmtDateShort(b.yapimTarihi) : '') + satir('Pasife Alma Tarihi', b.pasifeAlmaTarihi ? fmtDateShort(b.pasifeAlmaTarihi) : '')}
-      </div>
-      ${!specs.length && (ACIKLAMA_ETIKETI[b.tesisTuru]==='Teknik Özellikler' || b.tesisTuru==='Tatlı Su Çeşmesi') ? '' : `
+      </div>`}
+      ${(!goster('teknik') || (!specs.length && (ACIKLAMA_ETIKETI[b.tesisTuru]==='Teknik Özellikler' || b.tesisTuru==='Tatlı Su Çeşmesi'))) ? '' : `
       <div class="blok">
         <h3>Teknik Özellikler</h3>
         ${specs.length ? specs.map(s=>satir(s.label, b[s.key])).join('') : `<div class="bilgi-satir"><span class="k">—</span><span class="v">Bu tür için ek özellik alanı yok</span></div>`}
         ${kuyuBlok}
       </div>
       `}
-      ${pompaBlok}
+      ${goster('ozel') ? pompaBlok : ''}
       ${depoBlok}
-      ${kaynakBlok}
-      ${aritmaBlok}
-      ${cesmeBlok}
-      ${parselBlok}
-      ${atilBlok}
-      ${HAS_ACIKLAMA[b.tesisTuru] ? `
+      ${goster('ozel') ? kaynakBlok + aritmaBlok + cesmeBlok + parselBlok + atilBlok : ''}
+      ${(HAS_ACIKLAMA[b.tesisTuru] && goster('teknik')) ? `
       <div class="blok" style="grid-column:1 / -1;">
         <h3>${esc(ACIKLAMA_ETIKETI[b.tesisTuru]||'Açıklama')}</h3>
         <div style="font-size:12.5px;line-height:1.6;white-space:pre-line;">${esc(b.aciklama) || '—'}</div>
       </div>
       ` : ''}
-      ${b.tesisTuru==='Atıl Yapı' ? '' : `<div class="blok" style="grid-column:1 / -1;">
+      ${(b.tesisTuru==='Atıl Yapı' || !goster('tadilat')) ? '' : `<div class="blok" style="grid-column:1 / -1;">
         <h3>Tadilat</h3>
         ${satir('Tadilat İhtiyacı', b.tadilatIhtiyaci==='evet'?'Var':b.tadilatIhtiyaci==='hayir'?'Yok':'Belirtilmedi')}
-        ${(b.tesisTuru==='Su Deposu' && b.tadilatIhtiyaci==='evet') ? DEPO_TADILAT_MADDELERI.map(x=>satir(x.label, (b.tadilatMaddeleri||{})[x.key] ? 'Evet' : 'Hayır')).join('') : ''}
+        ${(b.tesisTuru==='Su Deposu' && b.tadilatIhtiyaci==='evet') ? DEPO_TADILAT_MADDELERI.map(x=>satir(x.label, depoTadilatDegerMetni(b, x))).join('') : ''}
         ${b.tadilatIhtiyaci==='evet' ? satir('Açıklama', b.tadilatAciklama) : ''}
       </div>`}
     </div>
