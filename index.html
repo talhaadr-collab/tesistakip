@@ -555,7 +555,7 @@ header p{margin:1px 0 0;font-size:11px;color:#B9C9C2;}
           <option value="biri">İşaretlenenlerden en az biri olan kayıtlar</option>
           <option value="tumu">İşaretlenenlerin hepsi olan kayıtlar</option>
         </select>
-        <p class="help">Hiçbiri işaretli değilse tadilat ihtiyacı olan tüm depolar raporlanır.</p>
+        <p class="help">Hiçbiri işaretli değilse tadilat ihtiyacı olan tüm depolar için normal detaylı rapor oluşur. Bir veya daha fazlası işaretlenirse rapor yalnızca bu maddelerin depo bazlı tek listesi (metraj özeti) olur; diğer bölümler ve fotoğraflar eklenmez.</p>
       </div>
       <label style="display:flex;align-items:center;gap:9px;cursor:pointer;text-transform:none;font-weight:500;font-size:13.5px;color:var(--ink);margin-bottom:10px;">
         <input type="checkbox" id="td-foto" checked style="width:17px;height:17px;flex:none;"> Fotoğrafları dahil et
@@ -5495,10 +5495,85 @@ function openTesisDetayRapor(){
   }
 }
 function closeTesisDetayRapor(){ document.getElementById('tdOverlay').classList.remove('open'); }
+function tdMaddeListesiRaporu(rows, secMad){
+  const kisaAd = tesisTuruAdi(activeTesisTuru);
+  const maddeler = DEPO_TADILAT_MADDELERI.filter(x=>secMad.includes(x.key));
+  const sec = id => { const s = document.getElementById(id); return s.value==='all' ? 'Tümü' : s.options[s.selectedIndex].text; };
+  const mod = document.getElementById('td-madde-mod').value==='tumu' ? 'hepsi' : 'en az biri';
+  const baslikHucre = x => { const mk = DEPO_TADILAT_MIKTAR[x.key]; return mk ? mk.kisa : x.label; };
+  const hucre = (b, x) => {
+    if(!(b.tadilatMaddeleri||{})[x.key]) return '—';
+    if(DEPO_TADILAT_MIKTAR[x.key]){ const v = depoTadilatMiktar(b, x.key); return v ? v.toLocaleString('tr-TR') : '✔'; }
+    return '✔';
+  };
+  const toplamHucre = x => {
+    if(DEPO_TADILAT_MIKTAR[x.key]){ const t = rows.reduce((s,b)=>s+depoTadilatMiktar(b,x.key),0); return t ? t.toLocaleString('tr-TR') : '—'; }
+    return rows.filter(b=>(b.tadilatMaddeleri||{})[x.key]).length + ' depo';
+  };
+  const th = (h, sag) => `<th style="text-align:${sag?'right':'left'};padding:7px 8px;border-bottom:1px solid #DDE3DD;color:#54655F;font-size:10px;text-transform:uppercase;">${esc(h)}</th>`;
+  const td = (v, sag) => `<td style="padding:7px 8px;border-bottom:1px solid #EEF1EC;text-align:${sag?'right':'left'};">${esc(String(v))}</td>`;
+  const html = `<!DOCTYPE html>
+<html lang="tr"><head><meta charset="UTF-8"><title>${esc(kisaAd)} — Tadilat Metraj Özeti</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..700&family=Inter:wght@400;500;600;700&display=swap');
+*{box-sizing:border-box;}
+body{font-family:'Inter',sans-serif;color:#16302B;margin:0;padding:32px;background:#EEF1EC;}
+.toolbar{display:flex;justify-content:flex-end;margin-bottom:16px;}
+.btn{background:#2E7D6B;color:#fff;border:none;padding:10px 18px;border-radius:7px;font-weight:600;font-size:13.5px;cursor:pointer;font-family:'Inter';}
+.sheet{background:#fff;border:1px solid #DDE3DD;border-radius:10px;padding:28px 30px;max-width:1000px;margin:0 auto;}
+.head{border-bottom:2px solid #16302B;padding-bottom:18px;margin-bottom:20px;}
+.head h1{font-family:'Fraunces',serif;font-size:24px;margin:0 0 4px;}
+.head .sub{font-size:13px;color:#54655F;}
+.blok{border:1px solid #DDE3DD;border-radius:8px;padding:14px 16px;margin-bottom:16px;}
+.blok h3{font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;color:#54655F;margin:0 0 10px;}
+.bilgi-satir{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:5px 0;border-bottom:1px dashed #EEF1EC;}
+.bilgi-satir:last-child{border-bottom:none;}
+.bilgi-satir .k{color:#54655F;flex:none;}
+.bilgi-satir .v{font-weight:600;text-align:right;}
+table{width:100%;border-collapse:collapse;font-size:12.5px;}
+@media print{ .toolbar{display:none;} body{background:#fff;padding:0;} .sheet{border:none;max-width:none;padding:0;} }
+@page{ size:A4 landscape; margin:12mm; }
+</style></head>
+<body>
+  <div class="toolbar"><button class="btn" onclick="window.print()">PDF Olarak İndir / Yazdır</button></div>
+  <div class="sheet">
+    <div class="head">
+      <h1>Tadilat Metraj Özeti</h1>
+      <div class="sub">${esc(kisaAd)} · ${rows.length} kayıt · Oluşturma Tarihi: ${fmtDate(Date.now())}</div>
+    </div>
+    <div class="blok">
+      <h3>Seçim Kriterleri</h3>
+      <div class="bilgi-satir"><span class="k">İlçe</span><span class="v">${esc(sec('td-ilce'))}</span></div>
+      <div class="bilgi-satir"><span class="k">Mahalle</span><span class="v">${esc(sec('td-mahalle'))}</span></div>
+      <div class="bilgi-satir"><span class="k">${esc(isimLabel(activeTesisTuru))}</span><span class="v">${esc(sec('td-isim'))}</span></div>
+      <div class="bilgi-satir"><span class="k">Durum</span><span class="v">${esc(sec('td-durum'))}</span></div>
+      <div class="bilgi-satir"><span class="k">Tadilat Maddeleri (${mod})</span><span class="v">${esc(maddeler.map(x=>x.label).join('; '))}</span></div>
+    </div>
+    <div class="blok">
+      <h3>Tadilat Metraj Özeti</h3>
+      <table>
+        <thead><tr>${th('Depo')}${maddeler.map(x=>th(baslikHucre(x), true)).join('')}</tr></thead>
+        <tbody>
+          ${rows.map(b=>`<tr>${td([b.ilce,b.mahalle,b.isim].filter(Boolean).join(' / ')||'—')}${maddeler.map(x=>td(hucre(b,x), true)).join('')}</tr>`).join('')}
+          <tr style="font-weight:700;background:#E3F0EB;"><td style="padding:8px;">TOPLAM</td>${maddeler.map(x=>`<td style="padding:8px;text-align:right;">${esc(toplamHucre(x))}</td>`).join('')}</tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</body></html>`;
+  const blob = new Blob([html], {type:'text/html'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.target = '_blank'; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(url), 120000);
+}
 function generateTesisDetayRapor(){
   try{
     const rows = tdEslesenler();
     if(rows.length===0){ alert('Seçilen kriterlere uyan kayıt bulunamadı.'); return; }
+    const secMad = tdSeciliMaddeler();
+    if(activeTesisTuru==='Su Deposu' && secMad.length){ tdMaddeListesiRaporu(rows, secMad); closeTesisDetayRapor(); return; }
     const fotoDahil = document.getElementById('td-foto').checked;
     const gizle = tdGizlenecekBolumler();
     const htmls = rows.map(b=>renderTesisSingleReportHtml(b, {fotografsiz: !fotoDahil, gizle}));
