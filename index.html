@@ -5552,10 +5552,10 @@ table{width:100%;border-collapse:collapse;font-size:12.5px;}
     <div class="blok">
       <h3>Tadilat Metraj Özeti</h3>
       <table>
-        <thead><tr>${th('Depo')}${maddeler.map(x=>th(baslikHucre(x), true)).join('')}</tr></thead>
+        <thead><tr>${th('Sıra')}${th('Depo')}${maddeler.map(x=>th(baslikHucre(x), true)).join('')}</tr></thead>
         <tbody>
-          ${rows.map(b=>`<tr>${td([b.ilce,b.mahalle,b.isim].filter(Boolean).join(' / ')||'—')}${maddeler.map(x=>td(hucre(b,x), true)).join('')}</tr>`).join('')}
-          <tr style="font-weight:700;background:#E3F0EB;"><td style="padding:8px;">TOPLAM</td>${maddeler.map(x=>`<td style="padding:8px;text-align:right;">${esc(toplamHucre(x))}</td>`).join('')}</tr>
+          ${rows.map((b,i)=>`<tr>${td(i+1)}${td([b.ilce,b.mahalle,b.isim].filter(Boolean).join(' / ')||'—')}${maddeler.map(x=>td(hucre(b,x), true)).join('')}</tr>`).join('')}
+          <tr style="font-weight:700;background:#E3F0EB;"><td style="padding:8px;"></td><td style="padding:8px;">TOPLAM (${rows.length} depo)</td>${maddeler.map(x=>`<td style="padding:8px;text-align:right;">${esc(toplamHucre(x))}</td>`).join('')}</tr>
         </tbody>
       </table>
     </div>
@@ -5613,10 +5613,10 @@ function generateTesisDetayRapor(){
           <div class="blok" style="margin-top:16px;">
             <h3>Tadilat Metraj Özeti</h3>
             <table style="width:100%;border-collapse:collapse;font-size:12px;">
-              <thead><tr><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #DDE3DD;color:#54655F;font-size:10px;text-transform:uppercase;">Depo</th>${keys.map(k=>th(DEPO_TADILAT_MIKTAR[k].kisa)).join('')}</tr></thead>
+              <thead><tr><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #DDE3DD;color:#54655F;font-size:10px;text-transform:uppercase;">Sıra</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #DDE3DD;color:#54655F;font-size:10px;text-transform:uppercase;">Depo</th>${keys.map(k=>th(DEPO_TADILAT_MIKTAR[k].kisa)).join('')}</tr></thead>
               <tbody>
-                ${satirlar.map(x=>`<tr><td style="padding:6px 8px;border-bottom:1px solid #EEF1EC;">${esc([x.b.ilce,x.b.mahalle,x.b.isim].filter(Boolean).join(' / '))}</td>${x.d.map(v=>`<td style="padding:6px 8px;border-bottom:1px solid #EEF1EC;text-align:right;">${fmt(v)}</td>`).join('')}</tr>`).join('')}
-                <tr style="font-weight:700;background:#E3F0EB;"><td style="padding:7px 8px;">TOPLAM</td>${topl.map(v=>`<td style="padding:7px 8px;text-align:right;">${fmt(v)}</td>`).join('')}</tr>
+                ${satirlar.map((x,i)=>`<tr><td style="padding:6px 8px;border-bottom:1px solid #EEF1EC;">${i+1}</td><td style="padding:6px 8px;border-bottom:1px solid #EEF1EC;">${esc([x.b.ilce,x.b.mahalle,x.b.isim].filter(Boolean).join(' / '))}</td>${x.d.map(v=>`<td style="padding:6px 8px;border-bottom:1px solid #EEF1EC;text-align:right;">${fmt(v)}</td>`).join('')}</tr>`).join('')}
+                <tr style="font-weight:700;background:#E3F0EB;"><td style="padding:7px 8px;"></td><td style="padding:7px 8px;">TOPLAM (${satirlar.length} depo)</td>${topl.map(v=>`<td style="padding:7px 8px;text-align:right;">${fmt(v)}</td>`).join('')}</tr>
               </tbody>
             </table>
           </div>`;
