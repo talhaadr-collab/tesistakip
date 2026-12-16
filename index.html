@@ -4368,6 +4368,19 @@ function kaynakDurumEtiketi(t){
   if(t.durum==='devredisi') return ' — Devre Dışı';
   return '';
 }
+const KAYNAK_TUR_SIRA = {'Kuyu':0, 'Kaynak':1};
+function depoKaynakSirala(b){
+  if(!Array.isArray(b.besledigiKaynaklar)) return;
+  const sira = k => {
+    if(k.tip==='havuz'){
+      const t = DATA.find(x=>x.id===k.tesisId);
+      const turu = t ? t.tesisTuru : (/\((Kuyu|Kaynak)\)/.exec(k.ad||'')||[])[1];
+      return KAYNAK_TUR_SIRA[turu]!==undefined ? KAYNAK_TUR_SIRA[turu] : 2;
+    }
+    return 3; // elle girilenler en sonda
+  };
+  b.besledigiKaynaklar.sort((a,z)=> sira(a)-sira(z) || (a.ad||'').localeCompare(z.ad||'','tr'));
+}
 function depoKaynakToplamDebi(b){
   return (b.besledigiKaynaklar||[]).reduce((s,k)=>{
     if(k.tip==='havuz'){
@@ -4388,6 +4401,7 @@ async function depoKaynakHavuzdanEkle(id, tesisId){
   if(b.besledigiKaynaklar.some(k=>k.tip==='havuz' && k.tesisId===tesisId)) return; // zaten eklenmiş
   const ad = `${t.mahalle ? t.mahalle+' / ' : ''}${t.isim} (${t.tesisTuru})`;
   b.besledigiKaynaklar.push({tip:'havuz', tesisId, ad});
+  depoKaynakSirala(b);
   b.updatedAt = Date.now();
   renderModal(); render();
   await pushRecord(b);
@@ -4399,6 +4413,7 @@ async function depoKaynakElleEkle(id, ad, debi){
   if(!b) return;
   if(!Array.isArray(b.besledigiKaynaklar)) b.besledigiKaynaklar = [];
   b.besledigiKaynaklar.push({tip:'elle', ad: adTemiz, debi: (debi||'').trim()});
+  depoKaynakSirala(b);
   b.updatedAt = Date.now();
   renderModal(); render();
   await pushRecord(b);
@@ -4412,8 +4427,10 @@ async function depoKaynakSil(id, index){
   await pushRecord(b);
 }
 function depoKaynakListeHtml(b){
+  depoKaynakSirala(b);
   const liste = Array.isArray(b.besledigiKaynaklar) ? b.besledigiKaynaklar : [];
-  const havuz = DATA.filter(x=>!isBlank(x) && (x.tesisTuru==='Kuyu' || x.tesisTuru==='Kaynak') && x.isim);
+  const havuz = DATA.filter(x=>!isBlank(x) && (x.tesisTuru==='Kuyu' || x.tesisTuru==='Kaynak') && x.isim)
+    .sort((a,z)=> (KAYNAK_TUR_SIRA[a.tesisTuru]-KAYNAK_TUR_SIRA[z.tesisTuru]) || (a.mahalle||'').localeCompare(z.mahalle||'','tr') || (a.isim||'').localeCompare(z.isim||'','tr'));
   const selId = `depo-kaynak-sel-${b.id}`;
   const elleAdId = `depo-kaynak-ad-${b.id}`;
   const elleDebiId = `depo-kaynak-debi-${b.id}`;
@@ -5942,6 +5959,7 @@ function depoTumKayitDetaylariHtml(rows){
   const kolonBaslikSatiri = gruplar.flatMap(g=>g.kolonlar).map(k=>`<th>${esc(k)}</th>`).join('');
 
   const kaynakSatirHtml = (b) => {
+    depoKaynakSirala(b);
     const parcalar = (b.besledigiKaynaklar||[]).map(k=>{
       if(k.tip==='havuz'){
         const t = DATA.find(x=>x.id===k.tesisId);
@@ -6098,6 +6116,7 @@ function renderTesisSingleReportHtml(b, opts){
 
   let depoBlok = '';
   if(b.tesisTuru === 'Su Deposu'){
+    depoKaynakSirala(b);
     const kaynakSatirlariHtml = (b.besledigiKaynaklar||[]).map(k=>{
       let ad, debi;
       if(k.tip==='havuz'){
