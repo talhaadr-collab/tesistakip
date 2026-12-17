@@ -646,6 +646,13 @@ header p{margin:1px 0 0;font-size:11px;color:#B9C9C2;}
           <option value="all">Tümü</option>
         </select>
       </div>
+      <div class="field"><label>Çalışma Durumu</label>
+        <select id="pr-durum">
+          <option value="all">Tümü (Aktif + Pasif)</option>
+          <option value="aktif">Yalnızca Aktif</option>
+          <option value="pasif">Yalnızca Pasif (Ayrılan)</option>
+        </select>
+      </div>
       <div class="field"><label>Görev</label>
         <select id="pr-gorev">
           <option value="all">Tümü</option>
@@ -896,7 +903,7 @@ function blank(){
     atilKaynakId:"", atilAltyapiTipi:"", // yalnızca Atıl Yapı: bağlı altyapı kaydı / elle seçilen tip
     cadde:"", kapiNo:"", ada:"", parsel:"", hayratSahibi:"", sayacDurumu:"", abonelikDurumu:"", aboneNo:"", aboneIsmi:"", // yalnızca Tatlı Su Çeşmesi
     parselMulkiyetDurumu:"", parselKurumAdi:"", tahsisDurumu:"", // Kuyu, Kaynak, İçmesuyu/Atıksu Terfi, Atıksu Arıtma
-    kuyuScada:"", kuyuScadaDurum:"", kuyuDebimetre:"", kuyuBasincTransmitteri:"", // Kuyu SCADA // Kuyu: KOSKİ / DİĞER (+ kurum adı, tahsis VAR/YOK)
+    kuyuElektrikAboneNo:"", kuyuScada:"", kuyuScadaDurum:"", kuyuDebimetre:"", kuyuBasincTransmitteri:"", // Kuyu SCADA // Kuyu: KOSKİ / DİĞER (+ kurum adı, tahsis VAR/YOK)
     besledigiKaynaklar:[], // {tip:'havuz'|'elle', tesisId?, ad, debi?} nesne dizisi
     besledigiTesisYerlesim:[], // yalnızca Kaynak'ta kullanılır: dize dizisi (beslediği tesis/yerleşim)
     aritmaMahalleleri:[], // yalnızca Kanalizasyon Arıtma'da kullanılır: {ilce, mahalle} nesne dizisi
@@ -1117,7 +1124,7 @@ function blankArac(kategori){
     tip:"", plaka:"", kilometre:"", seriNo:"", teknikOzellikler:"",
     marka:"", model:"", modelYili:"", kullanilanIlce:"", gorevi:"", kullananPersonel:"", mulkiyetDurumu:"", kiralayanFirma:"", // yalnızca Araç'ta kullanılır
     // Jeneratör
-    jenGuc:"", jenYakitTipi:"", jenTip:"",
+    jenGuc:"", jenYakitTipi:"", jenTip:"", jenFazTipi:"", kullanimYeri:"",
     // Kompresör
     kompresorHareketTipi:"", kompresorMekanizmaTipi:"", havaUretimKapasitesi:"", calismaBasinci:"", tankHacmi:"",
     // Motopomp
@@ -1281,7 +1288,7 @@ function renderAracList(){
   if(activeAracKategori === 'Araç'){
     tbl.innerHTML = `
       <table class="rep-tbl">
-        <thead><tr><th>Tip</th><th>Marka</th><th>Model</th><th>Model Yılı</th><th>Plaka</th><th>Kilometre</th><th>Kullanılan İlçe</th><th>Mülkiyet</th><th>Görevi</th><th>Kullanan Personel</th><th>Arıza/Bakım</th></tr></thead>
+        <thead><tr><th>Tip</th><th>Marka</th><th>Model</th><th>Model Yılı</th><th>Plaka</th><th>Kilometre</th><th>Kullanılan İlçe</th><th>Mülkiyet</th><th>Görevi</th><th>Kullanan Personel</th><th>Kullanım Yeri</th><th>Arıza/Bakım</th></tr></thead>
         <tbody>
           ${rows.map(a=>`
             <tr onclick="openAracModal('${a.id}')">
@@ -1295,6 +1302,7 @@ function renderAracList(){
               <td data-label="Mülkiyet">${esc(a.mulkiyetDurumu)||'—'}</td>
               <td data-label="Görevi">${esc(a.gorevi)||'—'}</td>
               <td data-label="Kullanan Personel">${esc(a.kullananPersonel)||'—'}</td>
+              <td data-label="Kullanım Yeri">${esc(a.kullanimYeri)||'—'}</td>
               <td data-label="Arıza/Bakım"><span class="progress-chip">${(a.arizalar||[]).length} kayıt</span></td>
             </tr>
           `).join('')}
@@ -1303,7 +1311,7 @@ function renderAracList(){
   }else{
     tbl.innerHTML = `
       <table class="rep-tbl">
-        <thead><tr><th>Tip</th><th>Marka</th><th>Model</th><th>Model Yılı</th><th>Seri No / Kod</th><th>Kullanılan İlçe</th><th>Son Güncelleme</th></tr></thead>
+        <thead><tr><th>Tip</th><th>Marka</th><th>Model</th><th>Model Yılı</th><th>Seri No / Kod</th><th>Kullanılan İlçe</th><th>Kullanım Yeri</th><th>Son Güncelleme</th></tr></thead>
         <tbody>
           ${rows.map(a=>`
             <tr onclick="openAracModal('${a.id}')">
@@ -1313,6 +1321,7 @@ function renderAracList(){
               <td data-label="Model Yılı" class="mono">${esc(a.modelYili)||'—'}</td>
               <td data-label="Seri No / Kod" class="mono">${esc(a.seriNo)||'—'}</td>
               <td data-label="Kullanılan İlçe">${esc(a.kullanilanIlce)||'—'}</td>
+              <td data-label="Kullanım Yeri">${esc(a.kullanimYeri)||'—'}</td>
               <td data-label="Son Güncelleme">${fmtDateShort(a.updatedAt)}</td>
             </tr>
           `).join('')}
@@ -1441,6 +1450,13 @@ function ekipmanOzelAlanlar(a){
           <option value="KABİNLİ" ${a.jenTip==='KABİNLİ'?'selected':''}>KABİNLİ</option>
         </select>
       </div>
+    </div>
+    <div class="field"><label>Faz Tipi</label>
+      <select onchange="updateAracField('${a.id}','jenFazTipi',this.value)">
+        <option value="">Seçiniz</option>
+        <option value="MONOFAZ" ${a.jenFazTipi==='MONOFAZ'?'selected':''}>MONOFAZ</option>
+        <option value="TRİFAZ" ${a.jenFazTipi==='TRİFAZ'?'selected':''}>TRİFAZ</option>
+      </select>
     </div>`;
   }
   if(a.tip === 'KOMPRESÖR'){
@@ -1595,6 +1611,8 @@ function renderAracModal(){
           ${PERSONEL_ILCELER.map(il=>`<option value="${il}" ${a.kullanilanIlce===il?'selected':''}>${il}</option>`).join('')}
         </select>
       </div>
+      <div class="field"><label>Kullanım Yeri</label>
+        <input type="text" value="${esc(a.kullanimYeri)}" oninput="handleUpperInput('${a.id}','kullanimYeri',this)" placeholder="örn. Kuyuda, arıza ekiplerinde, tesiste"></div>
       ${ekipmanOzelAlanlar(a)}
       ` : ''}
       ${isVehicle ? `
@@ -1633,6 +1651,8 @@ function renderAracModal(){
         <div class="field"><label>Kullanan Personel</label>
           <input type="text" value="${esc(a.kullananPersonel)}" oninput="handleUpperInput('${a.id}','kullananPersonel',this)" placeholder="Ad Soyad"></div>
       </div>
+      <div class="field"><label>Kullanım Yeri</label>
+        <input type="text" value="${esc(a.kullanimYeri)}" oninput="handleUpperInput('${a.id}','kullanimYeri',this)" placeholder="örn. Kuyuda, arıza ekiplerinde, tesiste"></div>
       ` : ''}
       <div class="field"><label>Diğer Teknik Özellikler</label>
         <textarea oninput="handleUpperInput('${a.id}','teknikOzellikler',this)" placeholder="Varsa ek teknik bilgiler">${esc(a.teknikOzellikler)}</textarea>
@@ -1825,6 +1845,7 @@ function renderAracReportHtml(filters, r){
         <td>${esc(a.kullanilanIlce)||'—'}</td>
         <td>${esc(a.mulkiyetDurumu)||'—'}</td>
         <td>${esc(a.kullananPersonel)||'—'}</td>
+        <td>${esc(a.kullanimYeri)||'—'}</td>
         <td>${(a.arizalar||[]).length}</td>
       </tr>`;
     }
@@ -1834,12 +1855,13 @@ function renderAracReportHtml(filters, r){
       <td>${esc(a.model)||'—'}</td>
       <td>${esc(a.seriNo)||'—'}</td>
       <td>${esc(a.kullanilanIlce)||'—'}</td>
+      <td>${esc(a.kullanimYeri)||'—'}</td>
     </tr>`;
-  }).join('') || `<tr><td colspan="${r.isVehicle?8:5}" class="empty">Filtreyle eşleşen kayıt bulunamadı</td></tr>`;
+  }).join('') || `<tr><td colspan="${r.isVehicle?9:6}" class="empty">Filtreyle eşleşen kayıt bulunamadı</td></tr>`;
 
   const baslikSatiri = r.isVehicle
-    ? `<th>Tip</th><th>Marka Model</th><th>Plaka</th><th>Kilometre</th><th>Kullanılan İlçe</th><th>Mülkiyet</th><th>Kullanan Personel</th><th>Arıza/Bakım</th>`
-    : `<th>Tip</th><th>Marka</th><th>Model</th><th>Seri No / Kod</th><th>Kullanılan İlçe</th>`;
+    ? `<th>Tip</th><th>Marka Model</th><th>Plaka</th><th>Kilometre</th><th>Kullanılan İlçe</th><th>Mülkiyet</th><th>Kullanan Personel</th><th>Kullanım Yeri</th><th>Arıza/Bakım</th>`
+    : `<th>Tip</th><th>Marka</th><th>Model</th><th>Seri No / Kod</th><th>Kullanılan İlçe</th><th>Kullanım Yeri</th>`;
 
   return `<!DOCTYPE html>
 <html lang="tr"><head><meta charset="UTF-8"><title>${esc(kisaAd)} Raporu</title>
@@ -1996,6 +2018,7 @@ body{font-family:'Inter',sans-serif;color:#16302B;margin:0;padding:32px;backgrou
       <div class="blok">
         <h3>Kullanım ve Mülkiyet</h3>
         ${satir('Kullanılan İlçe', a.kullanilanIlce)}
+        ${satir('Kullanım Yeri', a.kullanimYeri)}
         ${satir('Görevi', a.gorevi)}
         ${satir('Kullanan Personel', a.kullananPersonel)}
         ${satir('Mülkiyet Durumu', a.mulkiyetDurumu)}
@@ -2009,6 +2032,8 @@ body{font-family:'Inter',sans-serif;color:#16302B;margin:0;padding:32px;backgrou
         ${satir('Model', a.model)}
         ${satir('Seri No / Kod', a.seriNo)}
         ${satir('Kullanılan İlçe', a.kullanilanIlce)}
+        ${satir('Kullanım Yeri', a.kullanimYeri)}
+        ${a.tip==='JENERATÖR' ? satir('Faz Tipi', a.jenFazTipi) : ''}
       </div>
       `}
       <div class="blok" style="grid-column:1 / -1;">
@@ -2100,7 +2125,7 @@ let PERSONEL_DATA = [];
 let personelOpenId = null;
 let personelModalOpenedAt = 0;
 let personelSaveTimer = null;
-let personelFilters = {search:'', ilce:'all'};
+let personelFilters = {search:'', ilce:'all', durum:'all'};
 
 function blankPersonel(){
   return {
@@ -2109,11 +2134,19 @@ function blankPersonel(){
     sicilNo:"", tcKimlik:"", isim:"", soyisim:"",
     kadroUnvani:"", ilce:"", gorevi:"",
     telefon:"", kanGrubu:"", dogumTarihi:"", adres:"",
-    ehliyetSinifi:"", mezuniyet:"", ustalikDurumu:"", meslekiBelgeler:""
+    ehliyetSinifi:"", mezuniyet:"", ustalikDurumu:"", meslekiBelgeler:"",
+    aktif:true, ayrilmaNedeni:"", ayrilmaTarihi:""
   };
 }
 function isPersonelBlank(p){
   return !p.sicilNo && !p.tcKimlik && !p.isim && !p.soyisim;
+}
+const AYRILMA_NEDENLERI = ['Emekli','İstifa','İhraç','Diğer'];
+function personelAktifMi(p){ return p.aktif !== false; }
+function personelDurumMetni(p){ return personelAktifMi(p) ? 'Aktif' : 'Pasif'; }
+function personelAyrilmaMetni(p){
+  if(personelAktifMi(p)) return '';
+  return [p.ayrilmaNedeni, p.ayrilmaTarihi ? fmtDateShort(new Date(p.ayrilmaTarihi).getTime()) : ''].filter(Boolean).join(' · ');
 }
 function personelAdSoyad(p){
   return [p.isim, p.soyisim].filter(Boolean).join(' ');
@@ -2132,7 +2165,7 @@ function showPersonelIsleri(){
   document.getElementById('toolbarActionsPersonel').style.display = '';
   document.getElementById('personelView').style.display = '';
   listeModu(true);
-  personelFilters = {search:'', ilce:'all', kanGrubu:'all', kadro:'all', ehliyet:'all', mezuniyet:'all', gorev:'all'};
+  personelFilters = {search:'', ilce:'all', kanGrubu:'all', kadro:'all', ehliyet:'all', mezuniyet:'all', gorev:'all', durum:'all'};
   renderPersonelShell(true);
 }
 function distinctPersonelValues(field){
@@ -2150,6 +2183,11 @@ function renderPersonelShell(fullRebuild){
     el.innerHTML = `
       <div class="report-filters">
         <input type="text" id="pl-search" value="${esc(personelFilters.search)}" placeholder="Sicil no, isim, soyisim veya görev ara" oninput="updatePersonelFilter('search',this.value)">
+        <select id="pl-durum" onchange="updatePersonelFilter('durum',this.value)">
+          <option value="all">Aktif + Pasif (Tümü)</option>
+          <option value="aktif">Aktif Personel</option>
+          <option value="pasif">Pasif (Ayrılan) Personel</option>
+        </select>
         <select id="pl-ilce" onchange="updatePersonelFilter('ilce',this.value)">
           <option value="all">Tüm İlçeler</option>
           ${PERSONEL_ILCELER.map(il=>`<option value="${il}">${il}</option>`).join('')}
@@ -2178,6 +2216,7 @@ function renderPersonelShell(fullRebuild){
       <div id="pl-count" class="rep-count"></div>
       <div id="pl-table"></div>
     `;
+    document.getElementById('pl-durum').value = personelFilters.durum;
     document.getElementById('pl-ilce').value = personelFilters.ilce;
     document.getElementById('pl-kan').value = personelFilters.kanGrubu;
     document.getElementById('pl-kadro').value = personelFilters.kadro;
@@ -2204,6 +2243,8 @@ function renderPersonelList(){
       (p.gorevi||'').toLocaleLowerCase('tr').includes(q)
     );
   }
+  if(personelFilters.durum === 'aktif') rows = rows.filter(p => personelAktifMi(p));
+  if(personelFilters.durum === 'pasif') rows = rows.filter(p => !personelAktifMi(p));
   if(personelFilters.ilce !== 'all') rows = rows.filter(p => p.ilce === personelFilters.ilce);
   if(personelFilters.kanGrubu !== 'all') rows = rows.filter(p => p.kanGrubu === personelFilters.kanGrubu);
   if(personelFilters.kadro !== 'all') rows = rows.filter(p => p.kadroUnvani === personelFilters.kadro);
@@ -2226,11 +2267,11 @@ function renderPersonelList(){
   tbl.innerHTML = `
     <table class="rep-tbl">
       <thead><tr>
-        <th></th><th>Sicil No</th><th>TC Kimlik No</th><th>İsim</th><th>Soyisim</th><th>Kadro Unvanı</th><th>Görevi</th><th>İlçe</th><th>Telefon</th><th>Kan Grubu</th>
+        <th></th><th>Sicil No</th><th>TC Kimlik No</th><th>İsim</th><th>Soyisim</th><th>Kadro Unvanı</th><th>Görevi</th><th>İlçe</th><th>Telefon</th><th>Kan Grubu</th><th>Durum</th>
       </tr></thead>
       <tbody>
         ${rows.map(p=>`
-          <tr onclick="openPersonelModal('${p.id}')">
+          <tr onclick="openPersonelModal('${p.id}')" style="${personelAktifMi(p)?'':'opacity:.65;'}">
             <td data-label="" style="width:56px;">${p.fotoUrl ? `<img src="${p.fotoUrl}" style="width:48px;height:48px;border-radius:50%;object-fit:cover;">` : ''}</td>
             <td data-label="Sicil No" class="mono">${esc(p.sicilNo)||'—'}</td>
             <td data-label="TC Kimlik No" class="mono">${p.tcKimlik ? '***'+esc(p.tcKimlik.slice(-4)) : '—'}</td>
@@ -2241,6 +2282,7 @@ function renderPersonelList(){
             <td data-label="İlçe">${esc(p.ilce)||'—'}</td>
             <td data-label="Telefon" class="mono">${esc(p.telefon)||'—'}</td>
             <td data-label="Kan Grubu">${esc(p.kanGrubu)||'—'}</td>
+            <td data-label="Durum">${personelAktifMi(p) ? '<span class="progress-chip">Aktif</span>' : `<span class="progress-chip" style="background:#FBE9E7;color:#B23A2B;">Pasif${p.ayrilmaNedeni?' · '+esc(p.ayrilmaNedeni):''}</span>`}</td>
           </tr>
         `).join('')}
       </tbody>
@@ -2302,6 +2344,16 @@ function updatePersonelTextField(id, field, value){
     renderPersonelList();
   }, 700);
 }
+async function setPersonelAktif(id, aktif){
+  const p = PERSONEL_DATA.find(x=>x.id===id);
+  if(!p) return;
+  p.aktif = !!aktif;
+  if(p.aktif){ p.ayrilmaNedeni = ""; p.ayrilmaTarihi = ""; }
+  p.updatedAt = Date.now();
+  renderPersonelModal();
+  renderPersonelList();
+  await personelRef.doc(id).set(p);
+}
 async function updatePersonelField(id, field, value){
   const p = PERSONEL_DATA.find(x=>x.id===id);
   if(!p) return;
@@ -2358,7 +2410,7 @@ function renderPersonelModal(){
       </div>
     </div>
     <div class="tesis-name">${esc(adSoyad) || 'Yeni Personel'}</div>
-    <div class="tesis-turu">${p.gorevi ? esc(p.gorevi) : (p.kadroUnvani ? esc(p.kadroUnvani) : 'Bilgi girilmedi')}${p.ilce ? ' · '+esc(p.ilce) : ''}</div>
+    <div class="tesis-turu">${personelAktifMi(p)?'':'[PASİF] '}${p.gorevi ? esc(p.gorevi) : (p.kadroUnvani ? esc(p.kadroUnvani) : 'Bilgi girilmedi')}${p.ilce ? ' · '+esc(p.ilce) : ''}</div>
     <button class="primary-btn" style="width:100%;margin-top:14px;background:#fff;color:var(--ink);" onclick="generatePersonelSingleReport('${p.id}')">📄 Personel Raporu (PDF)</button>
     <div class="rail-stat">
       <div style="margin-top:10px;opacity:.7;">Oluşturuldu: ${fmtDateShort(p.createdAt)}</div>
@@ -2425,6 +2477,24 @@ function renderPersonelModal(){
         <div class="field"><label>Görevi</label>
           <input type="text" value="${esc(p.gorevi)}" oninput="updatePersonelTextField('${p.id}','gorevi',this.value)" placeholder="örn. Şoför, Elektrik Teknisyeni"></div>
       </div>
+    </div>
+
+    <div class="pblok">
+      <div class="pblok-title">Çalışma Durumu</div>
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13.5px;font-weight:600;">
+        <input type="checkbox" ${personelAktifMi(p)?'checked':''} onchange="setPersonelAktif('${p.id}',this.checked)" style="width:18px;height:18px;flex:none;"> Aktif personel
+      </label>
+      ${!personelAktifMi(p) ? `
+      <div class="row2" style="margin-top:12px;">
+        <div class="field"><label>Ayrılma Nedeni</label>
+          <select onchange="updatePersonelField('${p.id}','ayrilmaNedeni',this.value)">
+            <option value="">Seçiniz</option>
+            ${AYRILMA_NEDENLERI.map(n=>`<option value="${n}" ${p.ayrilmaNedeni===n?'selected':''}>${n}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field"><label>Ayrılma Tarihi</label>
+          <input type="date" value="${esc(p.ayrilmaTarihi)}" onchange="updatePersonelField('${p.id}','ayrilmaTarihi',this.value)"></div>
+      </div>` : ''}
     </div>
 
     <div class="pblok-grid2">
@@ -2507,13 +2577,16 @@ const PERSONEL_RAPOR_KOLONLARI = [
   {key:'ehliyetSinifi', label:'Ehliyet Sınıfı', varsayilan:false, deger:p=>p.ehliyetSinifi},
   {key:'mezuniyet', label:'Mezuniyet', varsayilan:false, deger:p=>p.mezuniyet},
   {key:'ustalikDurumu', label:'Ustalık / Kalfalık Durumu', varsayilan:false, deger:p=>p.ustalikDurumu},
-  {key:'meslekiBelgeler', label:'Mesleki Yeterlilik Belgeleri', varsayilan:false, deger:p=>p.meslekiBelgeler}
+  {key:'meslekiBelgeler', label:'Mesleki Yeterlilik Belgeleri', varsayilan:false, deger:p=>p.meslekiBelgeler},
+  {key:'durum', label:'Çalışma Durumu', varsayilan:false, deger:p=>personelDurumMetni(p)},
+  {key:'ayrilma', label:'Ayrılma Nedeni / Tarihi', varsayilan:false, deger:p=>personelAyrilmaMetni(p)}
 ];
 function openPersonelReport(){
   try{
     const ilceSel = document.getElementById('pr-ilce');
     const kadroSel = document.getElementById('pr-kadro');
     const gorevSel = document.getElementById('pr-gorev');
+    document.getElementById('pr-durum').value = 'all';
     ilceSel.innerHTML = `<option value="all">Tüm İlçeler</option>` + PERSONEL_ILCELER.map(il=>`<option value="${il}">${il}</option>`).join('');
     kadroSel.innerHTML = `<option value="all">Tümü</option>` + KADRO_UNVANLARI.map(k=>`<option value="${k}">${k}</option>`).join('');
     gorevSel.innerHTML = `<option value="all">Tümü</option>` + distinctPersonelValues('gorevi').map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('');
@@ -2541,6 +2614,8 @@ function buildPersonelReport(filters){
     if(filters.ilce !== 'all' && p.ilce !== filters.ilce) return false;
     if(filters.kadro !== 'all' && (p.kadroUnvani||'').toLocaleUpperCase('tr') !== filters.kadro) return false;
     if(filters.gorev !== 'all' && (p.gorevi||'').trim() !== filters.gorev) return false;
+    if(filters.durum === 'aktif' && !personelAktifMi(p)) return false;
+    if(filters.durum === 'pasif' && personelAktifMi(p)) return false;
     return true;
   });
 
@@ -2655,6 +2730,7 @@ function generatePersonelReport(){
       ilce: document.getElementById('pr-ilce').value,
       kadro: document.getElementById('pr-kadro').value,
       gorev: document.getElementById('pr-gorev').value,
+      durum: document.getElementById('pr-durum').value,
       dagilimlar: Array.from(document.querySelectorAll('.pr-dagilim-cb:checked')).map(x=>x.value),
       kolonlar: Array.from(document.querySelectorAll('.pr-kolon-cb:checked')).map(x=>x.value)
     };
@@ -2733,6 +2809,8 @@ body{font-family:'Inter',sans-serif;color:#16302B;margin:0;padding:32px;backgrou
         ${satir('Kadro Unvanı', p.kadroUnvani)}
         ${satir('Çalıştığı İlçe', p.ilce)}
         ${satir('Görevi', p.gorevi)}
+        ${satir('Çalışma Durumu', personelDurumMetni(p))}
+        ${personelAktifMi(p) ? '' : satir('Ayrılma Nedeni', p.ayrilmaNedeni) + satir('Ayrılma Tarihi', p.ayrilmaTarihi ? fmtDateShort(new Date(p.ayrilmaTarihi).getTime()) : '')}
       </div>
       <div class="blok">
         <h3>İletişim ve İSG</h3>
@@ -4852,6 +4930,8 @@ function genelFields(b){
   }
   if(b.tesisTuru === 'Kuyu'){
     html += `
+      <div class="field"><label>Elektrik Abonelik Numarası</label>
+        <input type="text" value="${esc(b.kuyuElektrikAboneNo)}" oninput="updateTextField('${b.id}','kuyuElektrikAboneNo',this.value)" placeholder="Elektrik abonelik numarası"></div>
       <div class="row2">
         ${secimAlani(b,'kuyuScada','SCADA Var mı?',['Var','Yok'])}
         ${b.kuyuScada==='Var' ? secimAlani(b,'kuyuScadaDurum','SCADA Durumu',['Aktif','Pasif']) : ''}
@@ -6055,6 +6135,7 @@ function renderTesisSingleReportHtml(b, opts){
   const kuyuBlok = (b.tesisTuru==='Kuyu') ? `
     ${satir('Kuyu Sonda', b.kuyuBitti ? '—' : (b.kuyuSonda?'Evet':'Hayır'))}
     ${satir('Kuyu Bitti', b.kuyuBitti?'Evet':'Hayır')}
+    ${satir('Elektrik Abonelik No', b.kuyuElektrikAboneNo)}
     ${satir('SCADA Var mı?', b.kuyuScada)}
     ${b.kuyuScada==='Var' ? satir('SCADA Durumu', b.kuyuScadaDurum) + satir('Debimetre Var mı?', b.kuyuDebimetre) + satir('Basınç Transmitteri Var mı?', b.kuyuBasincTransmitteri) : ''}
   ` : '';
